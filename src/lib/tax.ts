@@ -52,3 +52,26 @@ export function formatMoney(minor: number, currency: string): string {
     return `${currency} ${(minor / 100).toFixed(2)}`;
   }
 }
+
+export type SplitBreakdown = Totals & {
+  /** Up-front deposit in minor units: round(total * depositPercent / 100). */
+  deposit: number;
+  /** total - deposit. */
+  balanceDue: number;
+};
+
+/** Totals plus the deposit/balance split. depositPercent is clamped to 0..100. */
+export function computeSplit(items: LineItem[], taxRatePercent: number, depositPercent = 0): SplitBreakdown {
+  const t = computeTotals(items, taxRatePercent);
+  const pct = Number.isFinite(depositPercent) ? Math.min(100, Math.max(0, depositPercent)) : 0;
+  const deposit = Math.round((t.total * pct) / 100);
+  return { ...t, deposit, balanceDue: t.total - deposit };
+}
+
+/** Formats a per-currency map of minor-unit totals, e.g. "$100.00, NGN 5,000.00". "-" when empty. */
+export function formatMoneyMap(m: Record<string, number>): string {
+  const parts = Object.entries(m)
+    .filter(([, v]) => v !== 0)
+    .map(([cur, v]) => formatMoney(v, cur));
+  return parts.length ? parts.join(', ') : '-';
+}

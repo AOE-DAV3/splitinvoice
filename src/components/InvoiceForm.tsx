@@ -2,7 +2,7 @@ import type { Invoice, LineItem } from '../types';
 
 type Props = { invoice: Invoice; onChange: (inv: Invoice) => void };
 
-const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP'];
+const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'NGN', 'GHS', 'KES', 'ZAR'];
 
 export default function InvoiceForm({ invoice, onChange }: Props) {
   const set = (patch: Partial<Invoice>) => onChange({ ...invoice, ...patch });
@@ -15,6 +15,10 @@ export default function InvoiceForm({ invoice, onChange }: Props) {
       <label>
         Client name
         <input value={invoice.clientName} onChange={(e) => set({ clientName: e.target.value })} />
+      </label>
+      <label>
+        Client email (optional, for reminders)
+        <input type="email" value={invoice.clientEmail ?? ''} onChange={(e) => set({ clientEmail: e.target.value })} />
       </label>
       <label>
         Currency
@@ -34,6 +38,34 @@ export default function InvoiceForm({ invoice, onChange }: Props) {
           onChange={(e) => set({ taxRate: Math.max(0, num(e.target.value)) })}
         />
       </label>
+      <label>
+        Due date
+        <input type="date" value={invoice.dueDate} onChange={(e) => set({ dueDate: e.target.value })} />
+      </label>
+      <label>
+        Deposit up front (%)
+        <input
+          type="number"
+          min="0"
+          max="100"
+          step="any"
+          inputMode="decimal"
+          value={invoice.depositPercent}
+          onChange={(e) => set({ depositPercent: Math.min(100, Math.max(0, num(e.target.value))) })}
+        />
+      </label>
+      <label>
+        Repeat
+        <select value={invoice.recurring} onChange={(e) => set({ recurring: e.target.value as Invoice['recurring'] })}>
+          <option value="none">Does not repeat</option>
+          <option value="weekly">Weekly</option>
+          <option value="monthly">Monthly</option>
+        </select>
+      </label>
+      <label>
+        Notes
+        <textarea rows={2} value={invoice.notes} onChange={(e) => set({ notes: e.target.value })} />
+      </label>
       <h3>Line items</h3>
       {invoice.lineItems.map((li, i) => (
         <div className="row" key={i}>
@@ -47,6 +79,7 @@ export default function InvoiceForm({ invoice, onChange }: Props) {
             type="number"
             min="0"
             step="any"
+            inputMode="decimal"
             aria-label="Quantity"
             value={li.quantity}
             onChange={(e) => setItem(i, { quantity: Math.max(0, num(e.target.value)) })}
