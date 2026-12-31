@@ -1,30 +1,27 @@
 # Design
 
 ## Data model
-```ts
-type Invoice = {
-  id: string;
-  clientName: string;
-  lineItems: { description: string; quantity: number; unitPrice: number }[];
-  taxRate: number; // percent
-  currency: string; // ISO code, e.g. INR, USD
-  status: 'draft' | 'sent' | 'paid';
-  createdAt: string; // ISO date
-};
-```
+`Invoice` (src/types.ts): id, clientName, optional clientEmail, lineItems, taxRate, currency, status (`draft|sent|paid`, `overdue` derived by `getStatus`), createdAt, dueDate, depositPercent, publicToken, notes, recurring (`none|weekly|monthly`), optional paidAt. `Payee` holds payout settings (bank, UPI, Paystack, Flutterwave, Stripe, PayPal, Wise links), logo and plan. Older stored and shared data load through `normalizeInvoice`.
 
-## UI
-Single-page app: an invoice form (client, line items, tax rate, currency) on one side and a live preview on the other, with a Download PDF button. Marking as sent reveals payment instructions and a share link.
+## Modules (src/lib)
+- `tax`: totals and split (subtotal, tax, total, deposit, balance due).
+- `env`: `VITE_*` config and `backendEnabled()`.
+- `token`: 128-bit public tokens and portal route parsing.
+- `backend`: `Backend` interface with `LocalBackend` and `SupabaseBackend`.
+- `limits`: free limit, license codes, usage label, limit error mapping.
+- `payment`: payment methods by region, QR data URLs, transfer text.
+- `reminders`: WhatsApp and mailto reminders, dashboard stats, duplicate, recurring.
+- `share`: legacy `#/view/<enc>` encoding and `clientLink`.
+- `pdf`, `storage`, `invoice`, `logo`.
 
-## Modules
-- `lib/totals`: subtotal, tax, total calculation.
-- `lib/pdf`: PDF generation from an Invoice.
-- `lib/payment`: UPI deep link builder and bank details formatting.
-- `lib/storage`: localStorage persistence and monthly usage counter.
-- `lib/share`: encode/decode an invoice to a URL-safe string.
+## Routes
+`#/` dashboard and editor, `#/settings`, `#/login`, `#/invoice/<token>` portal, `#/view/<enc>` legacy portal.
 
-## Client page
-Hash route `#/view/<encoded>`, where `<encoded>` is the base64url JSON of the invoice. The page is read-only and needs no backend.
+## Supabase
+`supabase/schema.sql`: tables profiles, invoices, invoice_items, invoice_usage, subscriptions with RLS (owners only). Anonymous users have no table access; the portal uses SECURITY DEFINER RPCs `get_invoice_by_token` and `mark_invoice_paid`. A BEFORE INSERT trigger raises `free_limit_reached` after 3 invoices per calendar month unless the owner has an active subscription.
+
+## Deployment
+Static build. `VITE_BASE` is `/splitinvoice/` on GitHub Pages and `/` elsewhere. The Pages workflow reads repository variables and falls back to demo mode when Supabase variables are empty.
 
 ## Limits
-Free tier counts invoices created in the current month in localStorage (client-side only, not tamper-proof until a serverless backend exists).
+Demo mode counts invoices in localStorage and uses client-side license codes (not secure). Supabase mode enforces in the database; subscriptions must be written server-side.
