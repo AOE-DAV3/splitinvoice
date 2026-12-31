@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { readEnv } from '../lib/env';
-import { FREE_LIMIT, activateLicense } from '../lib/limits';
+import { FREE_LIMIT } from '../lib/limits';
+import { getBackend } from '../lib/backend';
 
 type Props = { backendOn: boolean; onClose: () => void; onUnlocked: () => void };
 
@@ -28,17 +29,24 @@ export default function Paywall({ backendOn, onClose, onUnlocked }: Props) {
         )}
         {!paid ? (
           <button type="button" onClick={() => setPaid(true)}>I have paid</button>
-        ) : backendOn ? (
-          <div>
-            <p>Your account upgrades automatically once the payment is confirmed. This can take a few minutes.</p>
-            <button type="button" onClick={onUnlocked}>Check again</button>
-          </div>
         ) : (
-          <form onSubmit={(e) => {
+          <form onSubmit={async (e) => {
             e.preventDefault();
-            if (activateLicense(code)) onUnlocked();
-            else setErr('That license code is not valid.');
+            let ok = false;
+            try {
+              ok = await getBackend().redeemLicense(code);
+            } catch {
+              ok = false;
+            }
+            if (ok) onUnlocked();
+            else setErr('That license code is not valid, or it could not be applied. Try again or contact the seller.');
           }}>
+            {backendOn && (
+              <p className="muted">
+                Paid already? Enter the license code you received. Codes are an honor-system unlock and not secure; automatic
+                upgrades after payment are not available yet.
+              </p>
+            )}
             <label>
               License code
               <input value={code} placeholder="SI-XXXX-XXXX-XXXX" onChange={(e) => { setCode(e.target.value); setErr(''); }} />

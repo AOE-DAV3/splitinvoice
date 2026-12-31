@@ -25,7 +25,16 @@ export default function App() {
   }, []);
 
   const refreshSession = useCallback(async () => setSession(await backend.getSession()), [backend]);
-  const refreshUsage = useCallback(async () => setUsage(await backend.getUsage()), [backend]);
+  const [usageError, setUsageError] = useState('');
+  const refreshUsage = useCallback(async () => {
+    try {
+      setUsage(await backend.getUsage());
+      setUsageError('');
+    } catch (e) {
+      setUsage(null);
+      setUsageError(e instanceof Error ? e.message : 'Could not load usage.');
+    }
+  }, [backend]);
 
   useEffect(() => {
     void refreshSession();
@@ -48,6 +57,7 @@ export default function App() {
         location.hash = '#/login';
       }} />
       <main>
+        {usageError && <div className="notice" role="alert">{usageError}. Your invoice count may be out of date.</div>}
         {route === 'login' && <Login session={session} onDone={async () => {
           await refreshSession();
           await refreshUsage();

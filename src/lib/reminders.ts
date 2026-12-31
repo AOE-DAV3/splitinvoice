@@ -27,29 +27,6 @@ export function mailtoReminder(inv: Invoice, text: string, to = inv.clientEmail 
   return `mailto:${encodeURIComponent(to).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
 }
 
-/**
- * Optional email sending scaffold (Resend). A no-op returning false unless VITE_RESEND_API_KEY is set.
- * WARNING: any VITE_ variable is shipped to the browser. Real sending must go through a serverless
- * function (e.g. a Supabase Edge Function) that holds the key; this exists only as a hook.
- */
-export async function sendEmailReminder(
-  to: string,
-  subject: string,
-  text: string,
-  env: Record<string, string | undefined> = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {},
-): Promise<boolean> {
-  const key = (env.VITE_RESEND_API_KEY ?? '').trim();
-  if (!key || !to) return false;
-  const from = (env.VITE_REMINDER_FROM ?? '').trim();
-  if (!from) return false;
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to: [to], subject, text }),
-  });
-  return res.ok;
-}
-
 export const isOverdue = (inv: Invoice, now: Date = new Date()) => getStatus(inv, now) === 'overdue';
 
 export type DashboardStats = {

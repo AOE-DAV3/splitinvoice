@@ -38,7 +38,6 @@ All are build-time, optional, and public. They are inlined into the browser bund
 | `VITE_PAYSTACK_PAYMENT_LINK` | Paystack payment page for the Pro upgrade | empty (button hidden) |
 | `VITE_STRIPE_PAYMENT_LINK` | Stripe payment link for the Pro upgrade | empty (button hidden) |
 | `VITE_BASE` | Vite base path: `/splitinvoice/` on GitHub Pages, `/` elsewhere | `/` |
-| `VITE_RESEND_API_KEY`, `VITE_REMINDER_FROM` | Optional email reminder scaffold. A no-op when unset. Real sending should go through a serverless function, because a VITE_ key is public. | unset |
 
 ## Supabase setup
 1. Create a free project at [supabase.com](https://supabase.com).
@@ -69,8 +68,10 @@ Create a Pages project from the repo. Build command `npm run build`, output dire
 
 ## Freemium and license codes
 - Demo mode counts invoices in localStorage (3 per calendar month). With Supabase, a database trigger enforces the limit and unlimited use requires an active row in `subscriptions`.
-- Pro upgrade buttons open your Paystack or Stripe payment link. After paying, the customer can enter a license code in the paywall.
+- Pro upgrade buttons open your Paystack or Stripe payment link. After paying, the customer enters a license code in the paywall (demo and Supabase mode).
 - **License codes are client-side only and not secure.** The format (`SI-XXXX-XXXX-XXXX`, last block a checksum) is validated in the browser, and the source is public, so anyone can generate a valid code or edit localStorage. Treat it as an honor system for early users. Real enforcement needs a server-side payment webhook (Paystack or Stripe) that writes to `subscriptions` using the service-role key, kept out of the client. That webhook is not built yet.
+- **Supabase mode:** the paywall code form calls the `redeem_license` RPC (in `supabase/schema.sql`), which re-implements the same public checksum and upserts an `active` row in `subscriptions` for the signed-in user. It is just as insecure as the client check: anyone can mint a valid code and lift their own limit. Drop the function when a webhook exists. Alternatively, upgrade a customer by hand: in the SQL editor, `insert into subscriptions (user_id, status, provider) values ('<user uuid>', 'active', 'manual') on conflict (user_id) do update set status = 'active';`. A Paystack/Stripe webhook that writes this row with the service-role key is future work, and nothing upgrades accounts automatically yet.
+- Invoice saves go through the `save_invoice` RPC so the invoice and its items are written in one transaction. Apply the updated `supabase/schema.sql` to existing projects. The SQL has not been run against a live project in this repo.
 - To issue codes as the owner: `node scripts/make-license.mjs 5` prints five codes. Send one to each paying customer.
 
 ## Tests

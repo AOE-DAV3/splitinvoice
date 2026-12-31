@@ -8,7 +8,6 @@ import {
   mailtoReminder,
   nextRecurringDate,
   reminderText,
-  sendEmailReminder,
   whatsappReminderLink,
 } from './reminders';
 import { emptyPayee } from './storage';
@@ -29,9 +28,6 @@ describe('reminders', () => {
     expect(whatsappReminderLink(text)).toMatch(/^https:\/\/wa\.me\/\?text=Hi%20Bob/);
     const m = mailtoReminder(inv, text);
     expect(m).toMatch(/^mailto:bob@x\.com\?subject=Reminder%3A%20invoice%20R1&body=/);
-  });
-  it('email sending is a no-op without a key', async () => {
-    expect(await sendEmailReminder('a@b.c', 's', 't', {})).toBe(false);
   });
   it('detects overdue', () => {
     expect(isOverdue(mk({ status: 'sent', dueDate: '2025-06-14' }), now)).toBe(true);

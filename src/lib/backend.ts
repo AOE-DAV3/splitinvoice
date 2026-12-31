@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Invoice, Payee, Plan } from '../types';
 import { backendEnabled, readEnv } from './env';
-import { FREE_LIMIT, isUnlocked, mapLimitError, type SaveResult } from './limits';
+import { FREE_LIMIT, activateLicense, isUnlocked, mapLimitError, type SaveResult } from './limits';
 import { markInvoicePaid, normalizeInvoice } from './invoice';
 import { isValidToken } from './token';
 import {
@@ -37,6 +37,8 @@ export interface Backend {
   saveProfile(p: Payee): Promise<SaveResult>;
   getSubscription(): Promise<Subscription>;
   getUsage(now?: Date): Promise<Usage>;
+  /** Client-side/honor-system license code. NOT secure, see limits.ts. Returns whether it was accepted. */
+  redeemLicense(code: string): Promise<boolean>;
 }
 
 /** Demo backend: everything stays in this browser's localStorage. */
@@ -55,6 +57,9 @@ export class LocalBackend implements Backend {
   async listInvoices() {
     return loadInvoices();
   }
+  async redeemLicense(code: string) {
+    return activateLicense(code);
+  }
   async saveInvoice(inv: Invoice, now: Date = new Date()): Promise<SaveResult> {
     return localSave(inv, now) ? { ok: true } : { ok: false, reason: 'limit' };
   }
@@ -63,7 +68,8 @@ export class LocalBackend implements Backend {
   }
   async getInvoiceByToken(token: string): Promise<PublicInvoice | null> {
     if (!isValidToken(token)) return null;
-    const invoice = loadInvoices().find((i) => i.publicToken === token);
+    // Same as the RPC: drafts are not public.
+    const invoice = loadInvoices().find((i) => i.publicToken === token && i.status !== 'draft');
     return invoice ? { invoice, payee: loadPayee() } : null;
   }
   async markPaid(token: string) {
@@ -186,8 +192,8 @@ export class SupabaseBackend implements Backend {
   async listInvoices(): Promise<Invoice[]> {
     const sb = await this.sb();
     const { data, error } = await sb.from('invoices').select('*, invoice_items(*)').order('created_at', { ascending: false });
-    if (error || !data) return [];
-    return (data as Row[]).map((r) => {
+    if (error) throw new Error(`Could not load invoices: ${error.message}`);
+    return ((data ?? []) as Row[]).map((r) => {
       const items = ((r.invoice_items as Row[]) ?? []).slice().sort((a, b) => num(a.position) - num(b.position));
       return rowToInvoice(r, items);
     });
@@ -195,10 +201,8 @@ export class SupabaseBackend implements Backend {
 
   async saveInvoice(inv: Invoice): Promise<SaveResult> {
     const sb = await this.sb();
-    const owner = await this.uid();
-    if (!owner) return { ok: false, reason: 'error', message: 'Not signed in' };
+    if (!(await this.uid())) return { ok: false, reason: 'error', message: 'Not signed in' };
     const row = {
-      owner_id: owner,
       number: inv.id,
       client_name: inv.clientName,
       client_email: inv.clientEmail ?? '',
@@ -212,31 +216,13 @@ export class SupabaseBackend implements Backend {
       recurring: inv.recurring,
       paid_at: inv.status === 'paid' ? inv.paidAt || new Date().toISOString() : null,
     };
-    // Existing invoices are updated; new ones are inserted so the BEFORE INSERT limit trigger runs.
-    const existing = await sb.from('invoices').select('id').eq('number', inv.id).maybeSingle();
-    let dbId = (existing.data as Row | null)?.id as string | undefined;
-    if (dbId) {
-      const { error } = await sb.from('invoices').update(row).eq('id', dbId);
-      if (error) return mapLimitError(error);
-    } else {
-      const { data, error } = await sb.from('invoices').insert(row).select('id').single();
-      if (error) return mapLimitError(error);
-      dbId = (data as Row).id as string;
-    }
-    await sb.from('invoice_items').delete().eq('invoice_id', dbId);
-    if (inv.lineItems.length) {
-      const { error } = await sb.from('invoice_items').insert(
-        inv.lineItems.map((l, position) => ({
-          invoice_id: dbId,
-          position,
-          description: l.description,
-          quantity: l.quantity,
-          unit_price: l.unitPrice,
-        })),
-      );
-      if (error) return mapLimitError(error);
-    }
-    return { ok: true };
+    // One RPC = one transaction: invoice upsert + item replacement commit or roll back together,
+    // and the BEFORE INSERT limit trigger still fires for new invoices.
+    const { error } = await sb.rpc('save_invoice', {
+      p_invoice: row,
+      p_items: inv.lineItems.map((l) => ({ description: l.description, quantity: l.quantity, unit_price: l.unitPrice })),
+    });
+    return error ? mapLimitError(error) : { ok: true };
   }
 
   async deleteInvoice(id: string) {
@@ -272,10 +258,16 @@ export class SupabaseBackend implements Backend {
     return error ? { ok: false, reason: 'error', message: error.message } : { ok: true };
   }
 
+  async redeemLicense(code: string): Promise<boolean> {
+    const { data, error } = await (await this.sb()).rpc('redeem_license', { p_code: code });
+    return !error && data === true;
+  }
+
   async getSubscription(): Promise<Subscription> {
     const owner = await this.uid();
     if (!owner) return { plan: 'free', active: false };
-    const { data } = await (await this.sb()).from('subscriptions').select('status,current_period_end').eq('user_id', owner).maybeSingle();
+    const { data, error } = await (await this.sb()).from('subscriptions').select('status,current_period_end').eq('user_id', owner).maybeSingle();
+    if (error) throw new Error(`Could not load subscription: ${error.message}`);
     const r = data as Row | null;
     const end = r?.current_period_end ? Date.parse(str(r.current_period_end)) : Infinity;
     const active = !!r && ['active', 'trialing'].includes(str(r.status)) && end > Date.now();
@@ -285,12 +277,13 @@ export class SupabaseBackend implements Backend {
     const owner = await this.uid();
     const unlocked = (await this.getSubscription()).active;
     if (!owner) return { count: 0, limit: FREE_LIMIT, unlocked };
-    const { data } = await (await this.sb())
+    const { data, error } = await (await this.sb())
       .from('invoice_usage')
       .select('count')
       .eq('owner_id', owner)
       .eq('month', monthStartUtc(now))
       .maybeSingle();
+    if (error) throw new Error(`Could not load usage: ${error.message}`);
     return { count: num((data as Row | null)?.count), limit: FREE_LIMIT, unlocked };
   }
 }

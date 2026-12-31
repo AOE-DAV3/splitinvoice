@@ -160,6 +160,94 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
+-- ---------------------------------------------------------------- atomic save
+-- Upserts an invoice (by owner + number) and replaces its items in ONE transaction. SECURITY INVOKER:
+-- RLS applies and the BEFORE INSERT limit trigger still fires. Any error rolls everything back.
+create or replace function public.save_invoice(p_invoice jsonb, p_items jsonb) returns uuid
+language plpgsql security invoker set search_path = public as $$
+declare
+  v_owner uuid := auth.uid();
+  v_id uuid;
+begin
+  if v_owner is null then
+    raise exception 'not_signed_in' using errcode = '28000';
+  end if;
+  select id into v_id from public.invoices where owner_id = v_owner and number = p_invoice->>'number';
+  if v_id is null then
+    insert into public.invoices (owner_id, number, client_name, client_email, tax_rate, currency, status,
+      due_date, deposit_percent, public_token, notes, recurring, paid_at)
+    values (v_owner, p_invoice->>'number', coalesce(p_invoice->>'client_name', ''),
+      coalesce(p_invoice->>'client_email', ''), coalesce((p_invoice->>'tax_rate')::numeric, 0),
+      coalesce(p_invoice->>'currency', 'USD'), coalesce(p_invoice->>'status', 'draft'),
+      nullif(p_invoice->>'due_date', '')::date, coalesce((p_invoice->>'deposit_percent')::numeric, 0),
+      p_invoice->>'public_token', coalesce(p_invoice->>'notes', ''), coalesce(p_invoice->>'recurring', 'none'),
+      nullif(p_invoice->>'paid_at', '')::timestamptz)
+    returning id into v_id;
+  else
+    update public.invoices set
+      client_name = coalesce(p_invoice->>'client_name', ''),
+      client_email = coalesce(p_invoice->>'client_email', ''),
+      tax_rate = coalesce((p_invoice->>'tax_rate')::numeric, 0),
+      currency = coalesce(p_invoice->>'currency', 'USD'),
+      status = coalesce(p_invoice->>'status', 'draft'),
+      due_date = nullif(p_invoice->>'due_date', '')::date,
+      deposit_percent = coalesce((p_invoice->>'deposit_percent')::numeric, 0),
+      notes = coalesce(p_invoice->>'notes', ''),
+      recurring = coalesce(p_invoice->>'recurring', 'none'),
+      paid_at = nullif(p_invoice->>'paid_at', '')::timestamptz
+    where id = v_id;
+  end if;
+  delete from public.invoice_items where invoice_id = v_id;
+  insert into public.invoice_items (invoice_id, position, description, quantity, unit_price)
+  select v_id, (t.ord - 1)::int, coalesce(t.e->>'description', ''),
+         coalesce((t.e->>'quantity')::numeric, 1), coalesce((t.e->>'unit_price')::numeric, 0)
+  from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) with ordinality as t(e, ord);
+  return v_id;
+end $$;
+
+revoke all on function public.save_invoice(jsonb, jsonb) from public, anon;
+grant execute on function public.save_invoice(jsonb, jsonb) to authenticated;
+
+-- ---------------------------------------------------------------- license redemption (NOT SECURE)
+-- Port of the client-side checksum in src/lib/limits.ts (FNV-1a over the 8 body chars). The algorithm
+-- is public, so anyone can mint a valid code. This is an honor-system upgrade path for early users until
+-- a payment webhook writes `subscriptions` with the service role. Remove this function once that exists.
+create or replace function public.redeem_license(p_code text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  c text := upper(btrim(coalesce(p_code, '')));
+  alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  body text;
+  h bigint := 2166136261;
+  expected text := '';
+  i int;
+begin
+  if auth.uid() is null or c !~ '^SI-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$' then
+    return false;
+  end if;
+  body := substr(c, 4, 4) || substr(c, 9, 4);
+  for i in 1..8 loop
+    h := h # ascii(substr(body, i, 1));
+    h := (h * 16777619) & 4294967295;
+  end loop;
+  for i in 1..4 loop
+    expected := expected || substr(alphabet, (h & 31)::int + 1, 1);
+    h := h >> 5;
+  end loop;
+  if expected <> substr(c, 14, 4) then
+    return false;
+  end if;
+  insert into public.subscriptions (user_id, status, provider, provider_ref, current_period_end, updated_at)
+    values (auth.uid(), 'active', 'license', c, null, now())
+    on conflict (user_id) do update
+      set status = 'active', provider = 'license', provider_ref = c, current_period_end = null, updated_at = now()
+      where public.subscriptions.provider = 'license' or public.subscriptions.status not in ('active', 'trialing');
+  return true;
+end $$;
+
+revoke all on function public.redeem_license(text) from public, anon;
+grant execute on function public.redeem_license(text) to authenticated;
+
 -- ---------------------------------------------------------------- public portal RPCs
 -- Returns the invoice, its items and ONLY the payee's payment info. Drafts are not public.
 create or replace function public.get_invoice_by_token(p_token text) returns jsonb

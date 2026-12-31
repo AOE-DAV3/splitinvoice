@@ -21,6 +21,7 @@ export default function ClientView({ token, encoded }: Props) {
   const [data, setData] = useState<PublicInvoice | null | undefined>(undefined);
   const [paid, setPaid] = useState(false);
   const [notified, setNotified] = useState(false);
+  const [payError, setPayError] = useState('');
 
   useEffect(() => {
     let live = true;
@@ -45,7 +46,7 @@ export default function ClientView({ token, encoded }: Props) {
       <main>
         <h1>SplitInvoice</h1>
         <div className="notice" role="alert">
-          This invoice link is invalid, expired or damaged. Please ask the sender for a new link.
+          This invoice link is invalid. It may be damaged, or the invoice has not been sent yet. Please ask the sender to check the link.
         </div>
       </main>
     );
@@ -58,7 +59,19 @@ export default function ClientView({ token, encoded }: Props) {
   const markPaid = async () => {
     // Persists when the invoice lives in this backend. A link opened on another device in demo mode
     // cannot update the owner's browser, so the confirmation message below is how the owner finds out.
-    await getBackend().markPaid(invoice.publicToken);
+    setPayError('');
+    let ok = false;
+    try {
+      ok = await getBackend().markPaid(invoice.publicToken);
+    } catch {
+      setPayError('Could not reach the server. Please try again.');
+      return;
+    }
+    // Embedded (demo cross-device) links cannot update the owner's browser, so the message is the notice.
+    if (!ok && encoded === undefined) {
+      setPayError('Could not mark this invoice as paid. It may already be paid or no longer available. Refresh the page to see its current status.');
+      return;
+    }
     setPaid(true);
     setNotified(true);
   };
@@ -78,6 +91,7 @@ export default function ClientView({ token, encoded }: Props) {
       {!isPaid && (
         <section>
           <button type="button" className="primary" onClick={markPaid}>Mark as Paid / Notify Freelancer</button>
+          {payError && <div className="notice" role="alert">{payError}</div>}
         </section>
       )}
       {notified && (

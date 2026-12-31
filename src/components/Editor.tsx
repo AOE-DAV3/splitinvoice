@@ -23,13 +23,17 @@ export default function Editor({ usage, onUsageChange }: Props) {
   const [msg, setMsg] = useState('');
 
   const refresh = useCallback(async () => {
-    setInvoices(await backend.listInvoices());
+    try {
+      setInvoices(await backend.listInvoices());
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Could not load invoices.');
+    }
     onUsageChange();
   }, [backend, onUsageChange]);
 
   useEffect(() => {
     void refresh();
-    backend.loadProfile().then(setPayee);
+    backend.loadProfile().then(setPayee).catch((e) => setMsg(e instanceof Error ? e.message : 'Could not load profile.'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
