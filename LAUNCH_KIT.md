@@ -28,7 +28,7 @@ Body: React + Vite, hash routing, deploys free on Pages, Vercel, Netlify or Clou
 If you invoice clients in Naira, Rupees or Dollars, I built a tool that puts the right payment option first for each client and shows a clear deposit and balance. It is free for 3 invoices a month. Message me if you want a Pro code for early feedback.
 
 ## Onboarding steps for a new user
-1. Open the app and add the sample invoice to see how it looks.
+1. Open the app and tap "Try a sample invoice" to see how it looks.
 2. Go to Settings and add your payout details: bank, Paystack or Flutterwave link, UPI ID, Stripe, PayPal and Wise links. Optionally upload a logo.
 3. Create an invoice: client, items, tax, due date, deposit.
 4. Use the WhatsApp or Copy link button and send it.
