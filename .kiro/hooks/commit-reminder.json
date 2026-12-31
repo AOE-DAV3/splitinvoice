@@ -1,0 +1,7 @@
+{
+  "name": "Commit reminder",
+  "description": "Remind the agent to commit after finishing a task.",
+  "version": "1",
+  "when": { "type": "agentStop" },
+  "then": { "type": "askAgent", "prompt": "If the work is complete and build and tests pass, commit it with a concise message. Do not push." }
+}

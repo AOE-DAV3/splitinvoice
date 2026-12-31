@@ -1,0 +1,7 @@
+{
+  "name": "Typecheck on save",
+  "description": "Run the TypeScript compiler whenever a component file is saved.",
+  "version": "1",
+  "when": { "type": "fileEdited", "patterns": ["src/**/*.tsx"] },
+  "then": { "type": "runCommand", "command": "npx tsc --noEmit" }
+}
