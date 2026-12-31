@@ -26,6 +26,16 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # Set these under Settings > Secrets and variables > Actions > Variables.
+          # Only public values belong here (the Supabase anon key is public-safe; never use service_role).
+          # With no variables set the app builds in demo mode (localStorage only).
+          VITE_BASE: /splitinvoice/
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_PAYSTACK_PAYMENT_LINK: ${{ vars.VITE_PAYSTACK_PAYMENT_LINK }}
+          VITE_STRIPE_PAYMENT_LINK: ${{ vars.VITE_STRIPE_PAYMENT_LINK }}
+          VITE_DEMO_MODE: ${{ (vars.VITE_SUPABASE_URL == '' || vars.VITE_SUPABASE_ANON_KEY == '') && 'true' || (vars.VITE_DEMO_MODE || 'false') }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
