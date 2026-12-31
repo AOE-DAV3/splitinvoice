@@ -1,6 +1,7 @@
 import type { Payee } from '../lib/storage';
 
-const FIELDS: [keyof Payee, string][] = [
+type StringKey = Exclude<keyof Payee, 'plan'>;
+const FIELDS: [StringKey, string][] = [
   ['name', 'Your name / business'],
   ['upiId', 'UPI ID (for INR)'],
   ['bankName', 'Bank name'],

@@ -1,18 +1,12 @@
-import type { Invoice } from '../types';
+import type { Invoice, Payee } from '../types';
+import { normalizeInvoice } from './invoice';
+import { FREE_LIMIT, isUnlocked } from './limits';
 
-export const FREE_LIMIT = 3;
+export { FREE_LIMIT };
+export type { Payee };
 const INVOICES_KEY = 'splitinvoice.invoices';
 const USAGE_KEY = 'splitinvoice.usage';
 const PAYEE_KEY = 'splitinvoice.payee';
-
-export type Payee = {
-  name: string;
-  upiId: string;
-  bankName: string;
-  accountName: string;
-  accountNumber: string;
-  routing: string; // IFSC / SWIFT / routing number
-};
 
 export const emptyPayee: Payee = {
   name: '',
@@ -21,6 +15,13 @@ export const emptyPayee: Payee = {
   accountName: '',
   accountNumber: '',
   routing: '',
+  paystackLink: '',
+  flutterwaveLink: '',
+  stripeLink: '',
+  paypalLink: '',
+  wiseLink: '',
+  logoDataUrl: '',
+  plan: 'free',
 };
 
 function read<T>(key: string, fallback: T): T {
@@ -37,7 +38,7 @@ const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.st
 export const monthKey = (d: Date = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 
-export const loadInvoices = (): Invoice[] => read<Invoice[]>(INVOICES_KEY, []);
+export const loadInvoices = (): Invoice[] => read<Invoice[]>(INVOICES_KEY, []).map(normalizeInvoice);
 export const loadPayee = (): Payee => ({ ...emptyPayee, ...read<Partial<Payee>>(PAYEE_KEY, {}) });
 export const savePayee = (p: Payee) => write(PAYEE_KEY, p);
 
@@ -47,7 +48,7 @@ export function monthlyCount(now: Date = new Date()): number {
   return u.month === monthKey(now) ? u.count : 0;
 }
 
-export const canCreate = (now: Date = new Date()) => monthlyCount(now) < FREE_LIMIT;
+export const canCreate = (now: Date = new Date()) => isUnlocked() || monthlyCount(now) < FREE_LIMIT;
 
 /**
  * Saves an invoice. Creating a new one counts toward the monthly free limit;

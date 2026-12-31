@@ -52,3 +52,18 @@ export function formatMoney(minor: number, currency: string): string {
     return `${currency} ${(minor / 100).toFixed(2)}`;
   }
 }
+
+export type SplitBreakdown = Totals & {
+  /** Up-front deposit in minor units: round(total * depositPercent / 100). */
+  deposit: number;
+  /** total - deposit. */
+  balanceDue: number;
+};
+
+/** Totals plus the deposit/balance split. depositPercent is clamped to 0..100. */
+export function computeSplit(items: LineItem[], taxRatePercent: number, depositPercent = 0): SplitBreakdown {
+  const t = computeTotals(items, taxRatePercent);
+  const pct = Number.isFinite(depositPercent) ? Math.min(100, Math.max(0, depositPercent)) : 0;
+  const deposit = Math.round((t.total * pct) / 100);
+  return { ...t, deposit, balanceDue: t.total - deposit };
+}

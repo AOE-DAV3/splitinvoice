@@ -1,6 +1,6 @@
-import type { Invoice } from '../types';
-import type { Payee } from './storage';
+import type { Invoice, Payee } from '../types';
 import { emptyPayee } from './storage';
+import { normalizeInvoice } from './invoice';
 
 export type SharePayload = { invoice: Invoice; payee: Payee };
 
@@ -47,9 +47,9 @@ export function decodeInvoice(encoded: string): SharePayload | null {
     }
     const payee: Payee = { ...emptyPayee };
     for (const k of Object.keys(emptyPayee) as (keyof Payee)[]) {
-      if (typeof raw.payee?.[k] === 'string') payee[k] = raw.payee[k];
+      if (k !== 'plan' && typeof raw.payee?.[k] === 'string') (payee[k] as string) = raw.payee[k];
     }
-    return { invoice: inv as Invoice, payee };
+    return { invoice: normalizeInvoice(inv as Invoice), payee };
   } catch {
     return null;
   }
