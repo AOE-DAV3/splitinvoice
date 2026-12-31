@@ -20,3 +20,16 @@ npm run build
 
 ## Deployment
 `.github/workflows/deploy.yml` builds and publishes `dist` to GitHub Pages on pushes to `main`. Enable Pages with source "GitHub Actions" in the repository settings. The app is served from `/splitinvoice/` (see `base` in `vite.config.ts`).
+
+## Live demo
+https://aoe-dav3.github.io/splitinvoice/
+
+The URL goes live once GitHub Pages is enabled (source: GitHub Actions) and the workflow is merged to `main`.
+
+## Monetization plan
+- Free: 3 invoices per month.
+- Paid plan (planned): unlimited invoices, automatic payment reminders, custom branding, cloud sync.
+- Pricing to be validated with early users before any billing is built.
+
+## AI instructions
+`.kiro/steering/` holds the AI assistant instructions (product, tech, conventions). `.kiro/hooks/` holds editor automation hooks.
