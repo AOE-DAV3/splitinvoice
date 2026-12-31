@@ -19,6 +19,8 @@ export type Invoice = {
   notes: string;
   recurring: Recurring;
   clientEmail?: string;
+  /** ISO timestamp set when the invoice is marked paid. */
+  paidAt?: string;
 };
 
 export type Plan = 'free' | 'pro';

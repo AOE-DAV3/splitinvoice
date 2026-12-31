@@ -63,7 +63,7 @@ export type DashboardStats = {
 
 const add = (m: Record<string, number>, cur: string, n: number) => (m[cur] = (m[cur] ?? 0) + n);
 
-/** Outstanding = sent (incl. overdue) totals; paidThisMonth by invoice createdAt month (no paid date stored). */
+/** Outstanding = sent (incl. overdue) totals; paidThisMonth by paidAt month (createdAt for older invoices without paidAt). */
 export function dashboardStats(invoices: Invoice[], now: Date = new Date(), recentCount = 5): DashboardStats {
   const out: DashboardStats = { outstanding: {}, overdue: {}, paidThisMonth: {}, overdueCount: 0, recent: [] };
   for (const inv of invoices) {
@@ -75,7 +75,7 @@ export function dashboardStats(invoices: Invoice[], now: Date = new Date(), rece
       out.overdueCount++;
     }
     if (st === 'paid') {
-      const d = new Date(inv.createdAt);
+      const d = new Date(inv.paidAt || inv.createdAt);
       if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) add(out.paidThisMonth, inv.currency, total);
     }
   }

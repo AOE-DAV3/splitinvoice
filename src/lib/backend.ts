@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Invoice, Payee, Plan } from '../types';
 import { backendEnabled, readEnv } from './env';
 import { FREE_LIMIT, isUnlocked, mapLimitError, type SaveResult } from './limits';
-import { normalizeInvoice } from './invoice';
+import { markInvoicePaid, normalizeInvoice } from './invoice';
 import { isValidToken } from './token';
 import {
   deleteInvoice as localDelete,
@@ -69,7 +69,7 @@ export class LocalBackend implements Backend {
   async markPaid(token: string) {
     const inv = loadInvoices().find((i) => i.publicToken === token);
     if (!inv || inv.status !== 'sent') return false;
-    localSave({ ...inv, status: 'paid' });
+    localSave(markInvoicePaid(inv));
     return true;
   }
   async loadProfile() {
@@ -107,6 +107,7 @@ export function rowToInvoice(r: Row, items: Row[]): Invoice {
     publicToken: str(r.public_token),
     notes: str(r.notes),
     recurring: str(r.recurring) as Invoice['recurring'],
+    ...(str(r.paid_at) ? { paidAt: str(r.paid_at) } : {}),
   });
 }
 
@@ -209,6 +210,7 @@ export class SupabaseBackend implements Backend {
       public_token: inv.publicToken,
       notes: inv.notes,
       recurring: inv.recurring,
+      paid_at: inv.status === 'paid' ? inv.paidAt || new Date().toISOString() : null,
     };
     // Existing invoices are updated; new ones are inserted so the BEFORE INSERT limit trigger runs.
     const existing = await sb.from('invoices').select('id').eq('number', inv.id).maybeSingle();

@@ -23,9 +23,9 @@ const now = new Date(2025, 5, 15, 12);
 describe('reminders', () => {
   it('builds whatsapp and mailto links', () => {
     const inv = mk({ id: 'R1', clientName: 'Bob', dueDate: '2025-06-01', status: 'sent', clientEmail: 'bob@x.com' });
-    const text = reminderText(inv, { ...emptyPayee, name: 'Ada' }, 'https://x/#/pay/t', now);
+    const text = reminderText(inv, { ...emptyPayee, name: 'Ada' }, 'https://x/#/invoice/t', now);
     expect(text).toContain('was due on 2025-06-01');
-    expect(text).toContain('https://x/#/pay/t');
+    expect(text).toContain('https://x/#/invoice/t');
     expect(whatsappReminderLink(text)).toMatch(/^https:\/\/wa\.me\/\?text=Hi%20Bob/);
     const m = mailtoReminder(inv, text);
     expect(m).toMatch(/^mailto:bob@x\.com\?subject=Reminder%3A%20invoice%20R1&body=/);

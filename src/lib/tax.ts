@@ -67,3 +67,11 @@ export function computeSplit(items: LineItem[], taxRatePercent: number, depositP
   const deposit = Math.round((t.total * pct) / 100);
   return { ...t, deposit, balanceDue: t.total - deposit };
 }
+
+/** Formats a per-currency map of minor-unit totals, e.g. "$100.00, NGN 5,000.00". "-" when empty. */
+export function formatMoneyMap(m: Record<string, number>): string {
+  const parts = Object.entries(m)
+    .filter(([, v]) => v !== 0)
+    .map(([cur, v]) => formatMoney(v, cur));
+  return parts.length ? parts.join(', ') : '-';
+}

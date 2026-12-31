@@ -11,10 +11,10 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{22,}$/;
 
 export const isValidToken = (t: string): boolean => TOKEN_RE.test(t);
 
-/** Parses a hash like "#/pay/<token>" into the token, or null. */
+/** Parses the canonical portal hash "#/invoice/<token>" into the token, or null. */
 export function parsePortalHash(hash: string): string | null {
-  const m = /^#\/pay\/([^/?#]+)$/.exec(hash);
+  const m = /^#\/invoice\/([^/?#]+)$/.exec(hash);
   return m && isValidToken(m[1]) ? m[1] : null;
 }
 
-export const portalPath = (token: string) => `#/pay/${token}`;
+export const portalPath = (token: string) => `#/invoice/${token}`;

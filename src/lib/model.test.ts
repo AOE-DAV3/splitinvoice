@@ -22,9 +22,11 @@ describe('token', () => {
     const t = newPublicToken();
     expect(isValidToken(t)).toBe(true);
     expect(parsePortalHash(portalPath(t))).toBe(t);
-    expect(parsePortalHash('#/pay/short')).toBeNull();
+    expect(parsePortalHash('#/invoice/short')).toBeNull();
     expect(parsePortalHash('#/view/' + t)).toBeNull();
-    expect(parsePortalHash('#/pay/' + t + '/x')).toBeNull();
+    expect(parsePortalHash('#/pay/' + t)).toBeNull();
+    expect(portalPath(t)).toBe('#/invoice/' + t);
+    expect(parsePortalHash('#/invoice/' + t + '/x')).toBeNull();
   });
 });
 

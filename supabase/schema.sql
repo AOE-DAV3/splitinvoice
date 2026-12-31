@@ -40,12 +40,15 @@ create table if not exists public.invoices (
   deposit_percent numeric(5, 2) not null default 0 check (deposit_percent >= 0 and deposit_percent <= 100),
   notes text not null default '',
   recurring text not null default 'none' check (recurring in ('none', 'weekly', 'monthly')),
+  paid_at timestamptz,
   -- 24 random bytes (192 bit) as base64url
   public_token text not null unique default
     translate(rtrim(encode(gen_random_bytes(24), 'base64'), '='), '+/', '-_'),
   created_at timestamptz not null default now(),
   unique (owner_id, number)
 );
+-- For projects created before paid_at existed:
+alter table public.invoices add column if not exists paid_at timestamptz;
 create index if not exists invoices_owner_idx on public.invoices (owner_id, created_at desc);
 
 create table if not exists public.invoice_items (
@@ -166,7 +169,7 @@ language sql stable security definer set search_path = public as $$
       'number', i.number, 'client_name', i.client_name, 'currency', i.currency,
       'tax_rate', i.tax_rate, 'status', i.status, 'created_at', i.created_at,
       'due_date', i.due_date, 'deposit_percent', i.deposit_percent, 'notes', i.notes,
-      'recurring', i.recurring, 'public_token', i.public_token),
+      'recurring', i.recurring, 'public_token', i.public_token, 'paid_at', i.paid_at),
     'items', coalesce((
       select jsonb_agg(jsonb_build_object(
         'description', it.description, 'quantity', it.quantity,
@@ -189,7 +192,7 @@ create or replace function public.mark_invoice_paid(p_token text) returns boolea
 language plpgsql security definer set search_path = public as $$
 declare n int;
 begin
-  update public.invoices set status = 'paid' where public_token = p_token and status = 'sent';
+  update public.invoices set status = 'paid', paid_at = now() where public_token = p_token and status = 'sent';
   get diagnostics n = row_count;
   return n > 0;
 end $$;

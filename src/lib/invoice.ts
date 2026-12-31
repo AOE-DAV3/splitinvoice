@@ -24,8 +24,10 @@ const RECURRING: Recurring[] = ['none', 'weekly', 'monthly'];
 export function normalizeInvoice(raw: Invoice): Invoice {
   const r = raw as Partial<Invoice> & Invoice;
   const dep = typeof r.depositPercent === 'number' && Number.isFinite(r.depositPercent) ? r.depositPercent : 0;
+  const { paidAt, ...rest } = r;
   return {
-    ...r,
+    ...rest,
+    ...(typeof paidAt === 'string' && paidAt ? { paidAt } : {}),
     dueDate: typeof r.dueDate === 'string' ? r.dueDate : '',
     depositPercent: Math.min(100, Math.max(0, dep)),
     publicToken: typeof r.publicToken === 'string' ? r.publicToken : '',
@@ -48,4 +50,29 @@ export function getStatus(inv: Invoice, now: Date = new Date()): InvoiceStatus {
     if (!Number.isNaN(due) && now.getTime() > due) return 'overdue';
   }
   return inv.status;
+}
+
+/** Returns the invoice as paid, stamping paidAt (kept if already set). */
+export function markInvoicePaid(inv: Invoice, now: Date = new Date()): Invoice {
+  return { ...inv, status: 'paid', paidAt: inv.paidAt || now.toISOString() };
+}
+
+/** A filled-in example invoice for trying the app (not saved until the user saves it). */
+export function sampleInvoice(now: Date = new Date()): Invoice {
+  const due = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return {
+    ...newInvoice(),
+    clientName: 'Acme Studio',
+    currency: 'USD',
+    taxRate: 7.5,
+    depositPercent: 50,
+    dueDate: `${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}`,
+    notes: 'Thank you for your business. 50% deposit due up front, balance on delivery.',
+    createdAt: now.toISOString(),
+    lineItems: [
+      { description: 'Brand identity design', quantity: 1, unitPrice: 1200 },
+      { description: 'Landing page build (hours)', quantity: 10, unitPrice: 60 },
+    ],
+  };
 }
